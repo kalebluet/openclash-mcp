@@ -1,0 +1,18 @@
+# OpenClash MCP
+
+用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
+
+## 测试使用
+
+1. 下载仓库并解压。在支持本地 stdio MCP 的客户端注册 `mcp_server.rb`。本机需要 Ruby、OpenSSH 和 curl。
+2. 用 `preview_subscription` 和 `generate_yaml` 先验证配置生成。这一步不需要连接路由器。
+3. 需要部署时，先用 SSH 密钥配置本机对测试路由器的管理员访问，并核对主机指纹。用 `inspect_router` 检查，再用 `plan_deploy` 预览规则模式、Fake-IP、DNS 接管及配置切换。已调试过的路由器可选择保留插件设置。
+4. 测试安装前，在 MCP 客户端环境中显式开启写入权限。部署会重启 OpenClash。使用测试设备并保留直接管理设备的途径。
+
+配置示例和操作步骤见 [MCP 使用说明](MCP使用说明.md)。
+
+## 验证范围
+
+官方 MCP Inspector 已验证工具发现。订阅导出和部署、回滚流程已用模拟数据验证。真实软路由安装仍待测试。新内核自动下载目前覆盖 x86_64 和 aarch64。
+
+反馈时请贴系统版本、架构、工具名和去除敏感信息后的错误。订阅链接、生成的 YAML、节点凭据、路由器地址和 SSH 密钥请保留在本机。

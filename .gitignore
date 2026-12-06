@@ -1,0 +1,12 @@
+*.zip
+.env
+.env.*
+*.key
+*.pem
+.config-manager-backups/
+.openclash-mcp/
+exports/
+deployments/
+*.yaml
+!default-template.yaml
+*.yml
