@@ -3,14 +3,14 @@ require_relative "router_deploy"
 
 class OpenClashMCP
   VERSIONS = %w[2024-11-05 2025-03-26 2025-06-18 2025-11-25].freeze
-  INFO = { name: "openclash-config-manager", version: "0.1.0" }.freeze
+  INFO = { name: "openclash-config-manager", version: "0.2.0" }.freeze
   STRING = { type: "string", minLength: 1 }.freeze
   CONFIRM = { type: "boolean", const: true }.freeze
   MAPPING = { type: "object", additionalProperties: { type: "array", items: STRING } }.freeze
   TOOL_SPECS = {
     "inspect_router" => ["Inspect an authorized OpenWrt/ImmortalWrt router over SSH.", { host: STRING }, %w[host], true],
-    "preview_subscription" => ["Read a Clash/Mihomo subscription and preview node groups. Keep URLs private.",
-                               { url: STRING, template: STRING }, %w[url], true],
+    "preview_subscription" => ["Read a Clash/Mihomo HTTPS subscription or a local YAML file and preview node groups using the universal template. Provide exactly one of url or yaml_path.",
+                               { url: STRING, yaml_path: STRING }, [], true],
     "generate_yaml" => ["Export a previously previewed subscription to a private local YAML file.",
                         { ticket: STRING, assignments: MAPPING }, %w[ticket], false],
     "plan_deploy" => ["Inspect the router and plan OpenClash installation or configuration. No router writes.",
@@ -21,9 +21,9 @@ class OpenClashMCP
                           { rollback_id: STRING, confirm: CONFIRM }, %w[rollback_id confirm], false]
   }.freeze
 
-  def initialize(root:, state:, subscriptions: nil, router: nil)
+  def initialize(state:, subscriptions: nil, router: nil)
     @state = state
-    @subscriptions = subscriptions || SubscriptionImport.new(ConfigManager.new(root))
+    @subscriptions = subscriptions || SubscriptionImport.new(ConfigManager.new(__dir__, only: "default-template.yaml"))
     @router = router || RouterDeploy.new(File.join(state, "deployments"))
   end
 
@@ -88,7 +88,7 @@ class OpenClashMCP
     end
     result = case name
              when "inspect_router" then @router.inspect_router(arguments.fetch("host"))
-             when "preview_subscription" then @subscriptions.prepare(arguments.merge("template" => arguments.fetch("template", "@default")))
+             when "preview_subscription" then preview_subscription(arguments)
              when "generate_yaml" then save_yaml(@subscriptions.export(arguments))
              when "plan_deploy" then @router.plan(arguments.fetch("host"), read_yaml(arguments.fetch("yaml_id")), arguments.fetch("setup_profile", "yaml"))
              when "apply_deploy" then @router.apply(arguments.fetch("plan_id"), arguments.fetch("confirm"))
@@ -110,6 +110,25 @@ class OpenClashMCP
     end
   end
 
+  def preview_subscription(arguments)
+    unless arguments.key?("url") ^ arguments.key?("yaml_path")
+      raise ArgumentError, "请提供订阅地址 url 或本地 YAML 路径 yaml_path，二选一"
+    end
+    source = { "template" => SubscriptionImport::DEFAULT_TEMPLATE }
+    if arguments.key?("url")
+      source["url"] = arguments.fetch("url")
+    else
+      path = File.expand_path(arguments.fetch("yaml_path"))
+      unless %w[.yaml .yml].include?(File.extname(path).downcase) && File.file?(path)
+        raise ArgumentError, "本地 YAML 文件不存在或扩展名不正确"
+      end
+      source["source_yaml"] = File.binread(path, SubscriptionImport::MAX_BYTES + 1).force_encoding(Encoding::UTF_8)
+    end
+    @subscriptions.prepare(source)
+  rescue SystemCallError
+    raise ArgumentError, "无法读取指定的本地 YAML"
+  end
+
   def save_yaml(exported)
     id = SecureRandom.hex(16)
     directory = File.join(@state, "exports")
@@ -128,7 +147,6 @@ class OpenClashMCP
 end
 
 if $PROGRAM_NAME == __FILE__
-  root = File.expand_path(ENV.fetch("OPENCLASH_MCP_TEMPLATES", ".."), __dir__)
   state = File.expand_path(ENV.fetch("OPENCLASH_MCP_STATE", "~/.openclash-mcp"))
-  OpenClashMCP.new(root: root, state: state).run
+  OpenClashMCP.new(state: state).run
 end

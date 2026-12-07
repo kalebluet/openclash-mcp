@@ -16,18 +16,36 @@ class ConfigManager
     "china" => [["DOMAIN-SUFFIX", "cn", "DIRECT"], ["GEOIP", "CN", "DIRECT"]]
   }.freeze
 
-  def initialize(root)
+  def initialize(root, only: nil)
     @root = root
+    @only = only
   end
 
   def names
-    Dir.glob(File.join(@root, "*.{yaml,yml}")).reject { |path| File.symlink?(path) }.select { |path| File.file?(path) }.map { |path| File.basename(path) }.sort
+    candidates = @only ? [File.join(@root, @only)] : Dir.glob(File.join(@root, "*.{yaml,yml}"))
+    candidates.reject { |path| File.symlink?(path) }.select { |path| File.file?(path) }.map { |path| File.basename(path) }.sort
+  end
+
+  def self.validate_yaml_structure(raw)
+    documents = Psych.parse_stream(raw).children
+    raise ArgumentError, "配置必须只有一个 YAML 文档" unless documents.size == 1
+    pending = documents
+    until pending.empty?
+      node = pending.pop
+      if node.is_a?(Psych::Nodes::Mapping)
+        keys = node.children.each_slice(2).map(&:first).grep(Psych::Nodes::Scalar)
+        repeated = keys.group_by(&:value).values.find { |entries| entries.size > 1 }
+        raise ArgumentError, "YAML 第 #{repeated.last.start_line + 1} 行存在重复键" if repeated
+      end
+      pending.concat(Array(node.children))
+    end
   end
 
   def read(name)
     raise ArgumentError, "找不到配置文件" unless names.include?(name)
     path = File.join(@root, name)
     raw = File.binread(path).force_encoding(Encoding::UTF_8)
+    self.class.validate_yaml_structure(raw)
     data = YAML.safe_load(raw, permitted_classes: [Symbol], aliases: true)
     rules = data.fetch("rules")
     raise ArgumentError, "rules 必须是字符串列表" unless rules.is_a?(Array) && rules.all? { |rule| rule.is_a?(String) }
@@ -135,6 +153,21 @@ class ConfigManager
       expected_rules.insert(index, *additions)
     end
     output = lines.join
+    rules.each do |existing|
+      kind, domain, target = existing.split(",", 3).map(&:strip)
+      next unless %w[DOMAIN DOMAIN-SUFFIX].include?(kind) && domain && target
+      host = kind == "DOMAIN" ? domain.downcase : "rule-check.#{domain.downcase}"
+      old_match = match_domain(rules, host)
+      next unless old_match[:rule] == existing
+      new_match = match_domain(expected_rules, host)
+      next if new_match[:target] == target
+      new_kind, new_domain, = new_match[:rule].to_s.split(",", 3)
+      # A more specific addition is an intentional exception to a broader existing rule.
+      if kind == "DOMAIN-SUFFIX" && %w[DOMAIN DOMAIN-SUFFIX].include?(new_kind)
+        next if new_domain.downcase.end_with?(".#{domain.downcase}")
+      end
+      raise ArgumentError, "新增规则会改变 #{kind},#{domain} 原有的 #{target} 策略"
+    end
     unless YAML.safe_load(output, permitted_classes: [Symbol], aliases: true) == config[:data].merge("rules" => expected_rules)
       raise ArgumentError, "修改后验证失败，文件未写入"
     end
@@ -213,8 +246,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   port = Integer(ENV.fetch("CONFIG_MANAGER_PORT", "8765"))
-  root = File.expand_path(ARGV.fetch(0, ".."), __dir__)
-  manager = ConfigManager.new(root)
+  manager = ConfigManager.new(__dir__, only: "default-template.yaml")
   subscriptions = SubscriptionImport.new(manager)
   ui = File.join(__dir__, "index.html")
   lock = Mutex.new
@@ -233,14 +265,15 @@ if $PROGRAM_NAME == __FILE__
       res.body = JSON.generate(manager.list)
     elsif req.request_method == "POST" && req["x-config-token"] == token
       res["Content-Type"] = "application/json"
-      raise ArgumentError, "请求过大" if req.body.to_s.bytesize > 65_536
+      max_request = req.path == "/api/subscription/preview" ? SubscriptionImport::MAX_BYTES * 6 + 65_536 : 65_536
+      raise ArgumentError, "请求过大" if req.body.to_s.bytesize > max_request
       params = JSON.parse(req.body.to_s)
       data = lock.synchronize do
         case req.path
         when "/api/preview" then manager.changes(params).map { |item| item.reject { |key, _| %i[output original].include?(key) } }
         when "/api/apply" then manager.apply(params)
         when "/api/match" then manager.inspect_domain(params)
-        when "/api/subscription/preview" then subscriptions.prepare(params)
+        when "/api/subscription/preview" then subscriptions.prepare(params.merge("template" => SubscriptionImport::DEFAULT_TEMPLATE))
         when "/api/subscription/export" then subscriptions.export(params)
         else raise ArgumentError, "未知请求"
         end

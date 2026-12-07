@@ -2,6 +2,12 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.2.0 更新
+
+- 统一使用通用模板，支持 HTTPS 订阅和本地 Clash / Mihomo YAML 导入。
+- 国内域名使用直连 DNS 策略，其他业务域名默认通过 DNS-Proxy 查询 Cloudflare。模板覆盖微信和美团点评图床，并为 Google 主站配置了单独的 Fake-IP 例外。
+- 拦截重复 YAML 键和循环分组引用。订阅下载会区分 DNS、连接和内容格式问题，并尝试其他可用公网 IP。
+
 ## 测试使用
 
 1. 下载仓库并解压。在支持本地 stdio MCP 的客户端注册 `mcp_server.rb`。本机需要 Ruby、OpenSSH 和 curl。

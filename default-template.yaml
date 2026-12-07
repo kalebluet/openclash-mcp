@@ -17,38 +17,60 @@ dns:
   nameserver:
   - https://dns.cloudflare.com/dns-query#DNS-Proxy
   nameserver-policy:
-    geosite:cn,private:
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
     "+.qpic.cn":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
     "+.qlogo.cn":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.gtimg.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
     "+.qq.com":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.wechat.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.servicewechat.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.dianping.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.dpfile.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.meituan.com":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
+    "+.meituan.net":
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
     "+.weixin.qq.com":
     - https://doh.pub/dns-query
     - https://dns.alidns.com/dns-query
     "+.tencent.com":
     - https://doh.pub/dns-query
     - https://dns.alidns.com/dns-query
-    "+.wechat.com":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
-    "+.gtimg.com":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
-  direct-nameserver:
-  - https://doh.pub/dns-query
-  - https://dns.alidns.com/dns-query
+    geosite:cn,private:
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
   proxy-server-nameserver:
   - https://doh.pub/dns-query#DIRECT
-  fallback:
-  - https://dns.alidns.com/dns-query
   respect-rules: true
+  fake-ip-filter:
+  - "+.qpic.cn"
+  - "+.qlogo.cn"
+  - "+.gtimg.com"
+  - "+.qq.com"
+  - "+.wechat.com"
+  - "+.servicewechat.com"
+  - "+.dianping.com"
+  - "+.dpfile.com"
+  - "+.meituan.com"
+  - "+.meituan.net"
+  - www.google.com
 proxies: []
 proxy-groups:
 - name: AInet
@@ -254,6 +276,7 @@ rules:
 - DOMAIN-SUFFIX,ctrip.com,DIRECT
 - DOMAIN-SUFFIX,dgtle.com,DIRECT
 - DOMAIN-SUFFIX,dianping.com,DIRECT
+- DOMAIN-SUFFIX,dpfile.com,DIRECT
 - DOMAIN-SUFFIX,douban.com,DIRECT
 - DOMAIN-SUFFIX,doubanio.com,DIRECT
 - DOMAIN-SUFFIX,duolingo.com,DIRECT
@@ -835,5 +858,6 @@ rules:
 - IP-CIDR6,fe80::/10,DIRECT
 - DOMAIN-SUFFIX,cn,DIRECT
 - DOMAIN-KEYWORD,-cn,DIRECT
+- GEOSITE,cn,DIRECT
 - GEOIP,CN,DIRECT
 - MATCH,主代理

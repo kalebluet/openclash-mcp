@@ -1,3 +1,4 @@
+require "base64"
 require "ipaddr"
 require "open3"
 require "resolv"
@@ -33,9 +34,14 @@ class SubscriptionImport
     template = request.fetch("template")
     source = read_template(template)
     validate_template(source)
-    url = request.fetch("url")
-    raise ArgumentError, "请输入 HTTPS 订阅地址" unless url.is_a?(String) && !url.empty?
-    nodes = parse(@fetcher.call(url.strip))
+    source_yaml = request["source_yaml"]
+    if source_yaml.nil?
+      url = request["url"]
+      raise ArgumentError, "请输入 HTTPS 订阅地址" unless url.is_a?(String) && !url.strip.empty?
+      source_yaml = @fetcher.call(url.strip)
+    end
+    raise ArgumentError, "本地 YAML 内容无效" unless source_yaml.is_a?(String)
+    nodes = parse(source_yaml)
     group_names = source.fetch(:groups)
     names = nodes.map { |node| node.fetch("name") }
     collisions = names & (group_names + BUILTINS)
@@ -83,11 +89,7 @@ class SubscriptionImport
       first = old.index(affected[:dropped].first)
       group.merge("proxies" => (old.take(first) + picked + old.drop(first).reject { |name| affected[:dropped].include?(name) }).uniq)
     end
-    known = names + groups.map { |group| group.fetch("name") } + BUILTINS
-    nodes.each do |node|
-      dialer = node["dialer-proxy"]
-      raise ArgumentError, "节点「#{node['name']}」引用了未知的拨号代理" if dialer && !known.include?(dialer)
-    end
+    validate_references(nodes, groups)
     updated = template[:data].merge("proxies" => nodes, "proxy-groups" => groups)
     yaml = YAML.dump(updated)
     unless YAML.safe_load(yaml, permitted_classes: [Symbol], aliases: true) == updated
@@ -102,6 +104,7 @@ class SubscriptionImport
   def read_template(name)
     return @manager.read(name) unless name == DEFAULT_TEMPLATE
     raw = File.read(File.join(__dir__, "default-template.yaml"))
+    ConfigManager.validate_yaml_structure(raw)
     data = YAML.safe_load(raw, permitted_classes: [Symbol], aliases: true)
     { raw: raw, data: data, groups: data.fetch("proxy-groups").map { |group| group.fetch("name") } }
   end
@@ -113,18 +116,69 @@ class SubscriptionImport
     names.select { |name| REGION_NAMES.fetch(region).match?(name) }
   end
 
+  def validate_references(nodes, groups)
+    graph = {}
+    nodes.each { |node| graph[node.fetch("name")] = [node["dialer-proxy"]].compact }
+    groups.each do |group|
+      name = group.fetch("name")
+      members = group.fetch("proxies", [])
+      unless members.is_a?(Array) && (!members.empty? || group["include-all"] == true || group["include-all-proxies"] == true)
+        raise ArgumentError, "代理组「#{name}」缺少可用节点"
+      end
+      graph[name] = members
+    end
+    known = graph.keys + BUILTINS
+    finished = {}
+    active = {}
+    visit = lambda do |name|
+      return if finished[name] || BUILTINS.include?(name)
+      raise ArgumentError, "分组或拨号代理存在循环引用：#{name}" if active[name]
+      active[name] = true
+      graph.fetch(name).each do |member|
+        raise ArgumentError, "「#{name}」引用了不存在的代理组或节点" unless known.include?(member)
+        visit.call(member)
+      end
+      active.delete(name)
+      finished[name] = true
+    end
+    graph.each_key { |name| visit.call(name) }
+  end
+
   def validate_template(source)
     data = source.fetch(:data)
     raise ArgumentError, "此入口需要模板使用内联 proxies" unless data["proxies"].is_a?(Array) && data["proxy-providers"].to_h.empty?
-    raise ArgumentError, "此模板没有可用代理组" if source[:groups].empty?
+    groups = source[:groups]
+    raise ArgumentError, "此模板没有可用代理组" if groups.empty?
+    raise ArgumentError, "模板包含重名代理组" unless groups.uniq == groups && (groups & BUILTINS).empty?
   end
 
   def parse(body)
     raise ArgumentError, "订阅内容过大" if body.bytesize > MAX_BYTES
+    stripped = body.lstrip
+    if stripped.match?(/\A<(?:!doctype|html|head|body)\b/i)
+      raise ArgumentError, "订阅返回了网页，可能是登录页或验证页。请使用 Clash / Mihomo 专用订阅链接"
+    end
+    compact = stripped.gsub(/\s/, "")
+    decoded = compact.match?(/\A[A-Za-z0-9+_\/-]+={0,2}\z/) ? Base64.decode64(compact.tr("-_", "+/")) : ""
+    node_url = /\A(?:ssr?|vmess|vless|trojan|hysteria2?|hy2|tuic|socks5|wireguard):\/\//i
+    if stripped.match?(node_url) || decoded.lstrip.match?(node_url)
+      raise ArgumentError, "订阅返回了通用节点链接。请在服务商后台选择 Clash / Mihomo 格式，或上传导出的 YAML"
+    end
+    ConfigManager.validate_yaml_structure(body)
     data = YAML.safe_load(body, aliases: false)
     nodes = data["proxies"] if data.is_a?(Hash)
-    unless nodes.is_a?(Array) && nodes.size.between?(1, 4000) && nodes.all? { |node| valid_node?(node) }
-      raise ArgumentError, "需要包含内联 proxies 的 Clash / Mihomo YAML 订阅"
+    if nodes.nil? && data.is_a?(Hash) && data.key?("proxy-providers")
+      raise ArgumentError, "订阅只引用了外部 proxy-providers。请选择内联节点导出，或上传包含 proxies 的 YAML"
+    end
+    unless nodes.is_a?(Array) && nodes.size.between?(1, 4000)
+      raise ArgumentError, "没有找到有效的 proxies 节点列表。请使用 Clash / Mihomo YAML 订阅，或上传已有的配置"
+    end
+    nodes = nodes.each_with_index.map do |node, index|
+      if node.is_a?(Hash) && node["port"].is_a?(String) && node["port"].match?(/\A[0-9]{1,5}\z/)
+        node = node.merge("port" => node["port"].to_i)
+      end
+      raise ArgumentError, "第 #{index + 1} 个节点的名称、类型、服务器地址或端口无效" unless valid_node?(node)
+      node
     end
     names = nodes.map { |node| node["name"] }
     raise ArgumentError, "订阅包含重名节点" unless names.uniq == names
@@ -146,20 +200,33 @@ class SubscriptionImport
       unless uri.scheme == "https" && uri.hostname && !uri.userinfo && !uri.fragment && url.bytesize <= 8192
         raise ArgumentError, "请输入有效的 HTTPS 订阅地址"
       end
-      address = public_address(uri.hostname)
+      addresses = public_addresses(uri.hostname)
       Tempfile.create("subscription") do |file|
-        mapping = "#{uri.hostname}:#{uri.port}:#{address.include?(':') ? "[#{address}]" : address}"
         settings = "url = #{JSON.generate(url)}\n"
-        metadata, _, status = Open3.capture3(
-          "/usr/bin/curl", "-q", "--config", "-", "--silent", "--proto", "=https", "--noproxy", "*",
-          "--resolve", mapping, "--connect-timeout", "5", "--max-time", "12", "--max-filesize", MAX_BYTES.to_s,
-          "--user-agent", "Clash.Meta", "--output", file.path, "--write-out", "%{http_code}\n%{redirect_url}",
-          stdin_data: settings
-        )
-        raise ArgumentError, "订阅下载失败，请检查地址及网络连接" unless status.success?
+        metadata = nil
+        status = nil
+        addresses.take(3).each do |address|
+          mapping = "#{uri.hostname}:#{uri.port}:#{address.include?(':') ? "[#{address}]" : address}"
+          metadata, _, status = Open3.capture3(
+            "/usr/bin/curl", "-q", "--config", "-", "--silent", "--globoff", "--proto", "=https", "--noproxy", "*",
+            "--resolve", mapping, "--connect-timeout", "5", "--max-time", "12", "--max-filesize", MAX_BYTES.to_s,
+            "--user-agent", "Clash.Meta", "--output", file.path, "--write-out", "%{http_code}\n%{redirect_url}",
+            stdin_data: settings
+          )
+          break if status.success? || ![7, 28, 35, 52, 56].include?(status.exitstatus)
+        end
+        unless status.success?
+          stage = case status.exitstatus
+          when 7, 28, 52, 56 then "连接失败或超时"
+          when 35, 60 then "TLS 连接或证书验证失败"
+          when 63 then "订阅内容超过大小限制"
+          else "下载失败（curl #{status.exitstatus}）"
+          end
+          raise ArgumentError, "订阅下载失败（#{uri.hostname}）：#{stage}"
+        end
         code, redirect = metadata.split("\n", 2)
         return File.binread(file.path, MAX_BYTES + 1).force_encoding(Encoding::UTF_8) if code == "200"
-        raise ArgumentError, "订阅服务器返回 HTTP #{code}" unless code.to_i.between?(300, 399) && redirect && !redirect.empty?
+        raise ArgumentError, "订阅服务器（#{uri.hostname}）返回 HTTP #{code}" unless code.to_i.between?(300, 399) && redirect && !redirect.empty?
         url = redirect.strip
       end
     end
@@ -168,12 +235,21 @@ class SubscriptionImport
     raise ArgumentError, "订阅地址无法解析"
   end
 
-  def public_address(host)
+  def public_addresses(host)
     # Pin DNS to the checked address so a second lookup cannot change the destination.
     raise ArgumentError, "订阅地址需要使用公开域名" unless host.match?(/\A[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*\z/i)
     addresses = Timeout.timeout(5) { Resolv.getaddresses(host).map { |address| IPAddr.new(address) } }
-    public_ip = addresses.find { |address| NON_PUBLIC.none? { |range| range.include?(address) } }
-    raise ArgumentError, "订阅地址没有可用的公网 IP" unless public_ip
-    public_ip.to_s
+    public_ips = addresses.reject { |address| NON_PUBLIC.any? { |range| range.family == address.family && range.include?(address) } }
+    return public_ips.map(&:to_s).uniq unless public_ips.empty?
+    reason = if addresses.empty?
+      "DNS 未返回地址"
+    elsif addresses.any? { |address| IPAddr.new("198.18.0.0/15").include?(address) }
+      "DNS 返回了常用的 Fake-IP 网段，请检查该域名的 Fake-IP 过滤"
+    else
+      "DNS 仅返回受限地址"
+    end
+    raise ArgumentError, "订阅域名没有可用的公网 IP（#{host}）：#{reason}"
+  rescue Resolv::ResolvError, Timeout::Error
+    raise ArgumentError, "订阅域名 DNS 查询失败或超时（#{host}）"
   end
 end

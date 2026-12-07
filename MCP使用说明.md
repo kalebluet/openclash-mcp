@@ -1,6 +1,6 @@
 # OpenClash MCP
 
-本地 MCP 通过标准输入输出与客户端通信。运行它的电脑需要能访问路由器，并具备 Ruby、OpenSSH 和 curl。它复用本目录的通用分流模板。
+本地 MCP 0.2.0 通过标准输入输出与客户端通信。运行它的电脑需要能访问路由器，并具备 Ruby、OpenSSH 和 curl。它复用本目录的通用分流模板。
 
 ## 接入 Agent
 
@@ -19,7 +19,7 @@
 
 默认可检查路由器、生成 YAML、预览部署。需要允许部署时，在该服务器的本地环境变量中设置 `OPENCLASH_MCP_ALLOW_WRITE=1`。部署和回滚调用还需要 `confirm: true`。支持的协议版本为 `2024-11-05`、`2025-03-26`、`2025-06-18` 和 `2025-11-25`。
 
-迁移到另一台电脑时，复制整个 `config-manager` 目录。通用模板随目录附带。若需要读取自己的其他模板，将 `OPENCLASH_MCP_TEMPLATES` 指向存放 YAML 的目录。
+迁移到另一台电脑时，解压安装包并更新客户端中的脚本路径。通用模板随目录附带。升级后重启 MCP 客户端，让新版代码和工具参数生效。
 
 ## 路由器接入
 
@@ -30,7 +30,7 @@
 ## 调用顺序
 
 1. `inspect_router` 读取路由器版本、架构、包管理器和 OpenClash 状态。
-2. `preview_subscription` 接收 Clash / Mihomo HTTPS 订阅地址。默认使用通用模板，返回票据以及建议的节点分组。
+2. `preview_subscription` 接受 Clash / Mihomo HTTPS 订阅地址 `url` 或本地 YAML 路径 `yaml_path`，二选一。工具从来源提取节点，用通用模板生成配置，返回票据及建议分组。
 3. `generate_yaml` 接收票据。可以通过 `assignments` 覆盖分组选择。结果返回私有本地文件路径和 `yaml_id`。
 4. `plan_deploy` 接收路由器地址和 `yaml_id`，返回计划编号、安装包、配置路径，以及本次拟更改的 OpenClash 设置。计划有效期为十分钟。
 5. 用户核对计划后调用 `apply_deploy`。服务会先备份，再用 Mihomo 校验 YAML，随后启用配置并检查服务进程和当前配置路径。
