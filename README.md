@@ -2,6 +2,14 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.3.0 更新
+
+- Google Play 补充 gvt1.com 及子域名，继续跟随主代理。Google AI 保留 AInet 优先级。
+- Outlook 网页及共享登录入口 login.live.com 直连，其他 Live 域名保留原策略。此设置也影响使用该入口的其他微软账户。
+- 微信和腾讯的国内 DoH 显式直连。默认 DNS 通过 DNS-Proxy 使用 Cloudflare 和 Google，两家都可能收到查询。未启用国内全局 DNS 回退。
+- DNS-Proxy 优先使用主代理，其次使用故障转移组。两组每 300 秒主动探测 gstatic，节点多时会增加流量。探测结果仅反映测试网址的连通性，不能保证 DoH 服务可用。
+- 升级后重启 MCP 并重新生成 YAML，已部署的配置不会自动改变。可运行 `ruby test_template.rb` 离线验证。
+
 ## 0.2.0 更新
 
 - 统一使用通用模板，支持 HTTPS 订阅和本地 Clash / Mihomo YAML 导入。

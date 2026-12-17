@@ -16,6 +16,7 @@ dns:
   use-hosts: true
   nameserver:
   - https://dns.cloudflare.com/dns-query#DNS-Proxy
+  - https://dns.google/dns-query#DNS-Proxy
   nameserver-policy:
     "+.qpic.cn":
     - https://doh.pub/dns-query#DIRECT
@@ -48,11 +49,11 @@ dns:
     - https://doh.pub/dns-query#DIRECT
     - https://dns.alidns.com/dns-query#DIRECT
     "+.weixin.qq.com":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
     "+.tencent.com":
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query#DIRECT
+    - https://dns.alidns.com/dns-query#DIRECT
     geosite:cn,private:
     - https://doh.pub/dns-query#DIRECT
     - https://dns.alidns.com/dns-query#DIRECT
@@ -158,14 +159,19 @@ proxy-groups:
   - "@订阅:ALL"
 - name: 故障转移
   type: fallback
-  url: http://www.gstatic.com/generate_204
-  interval: 7200
+  url: https://www.gstatic.com/generate_204
+  interval: 300
   proxies:
   - "@订阅:ALL"
+  lazy: false
 - name: DNS-Proxy
-  type: select
+  type: fallback
   proxies:
   - 主代理
+  - 故障转移
+  url: https://www.gstatic.com/generate_204
+  interval: 300
+  lazy: false
 rules:
 - DOMAIN-SUFFIX,mmbiz.qpic.cn,DIRECT
 - DOMAIN-SUFFIX,wx.qlogo.cn,DIRECT
@@ -352,6 +358,11 @@ rules:
 - DOMAIN-SUFFIX,hboasia.com,HBO
 - DOMAIN-SUFFIX,hbogo.com,HBO
 - DOMAIN-SUFFIX,hbonow.com,HBO
+- DOMAIN-SUFFIX,outlook.com,DIRECT
+- DOMAIN-SUFFIX,outlook.live.com,DIRECT
+- DOMAIN,login.live.com,DIRECT
+- DOMAIN-SUFFIX,outlook.cloud.microsoft,DIRECT
+- DOMAIN-SUFFIX,gvt1.com,主代理
 - DOMAIN-SUFFIX,microsoft.com,DIRECT
 - DOMAIN-SUFFIX,microsoftonline.com,DIRECT
 - DOMAIN-SUFFIX,miui.com,DIRECT
@@ -623,7 +634,6 @@ rules:
 - DOMAIN-SUFFIX,openwrt.org,主代理
 - DOMAIN-SUFFIX,orkut.com,主代理
 - DOMAIN-SUFFIX,osxdaily.com,主代理
-- DOMAIN-SUFFIX,outlook.com,主代理
 - DOMAIN-SUFFIX,ow.ly,主代理
 - DOMAIN-SUFFIX,paddleapi.com,主代理
 - DOMAIN-SUFFIX,parallels.com,主代理
