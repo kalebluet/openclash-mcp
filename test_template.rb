@@ -48,3 +48,18 @@ mixed.first["proxies"] = %w[JP KR]
 importer.filter_hbo!(nodes, mixed)
 abort "HBO empty" unless mixed.first["proxies"] == ["REJECT"]
 puts "OK HBO"
+
+test_nodes = nodes + [nodes.first.merge("name" => "US2")]
+ticket = importer.prepare("template" => "@default", "source_yaml" => YAML.dump("proxies" => test_nodes))[:ticket]
+manual = YAML.safe_load(importer.export("ticket" => ticket)[:yaml], aliases: true)
+lookup = manual["proxy-groups"].to_h { |g| [g["name"], g] }
+%w[AInet USnet 自动选择 日韩美自动选择].each do |name|
+  outer = lookup.fetch(name)
+  inner = lookup.fetch("#{name} · 自动")
+  abort name unless outer["type"] == "select" && inner["type"] == "url-test" &&
+    outer["proxies"] == [inner["name"]] + inner["proxies"] && inner["proxies"].include?("US2")
+end
+abort "single" unless lookup["HKnet"]["proxies"] == ["HK"]
+abort "profile" unless manual.dig("profile","store-selected")
+abort "repeat" unless manual == importer.selectable_config(manual)
+puts "OK manual"

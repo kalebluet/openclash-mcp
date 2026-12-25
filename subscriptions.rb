@@ -96,14 +96,34 @@ class SubscriptionImport
       group.merge("proxies" => (old.take(first) + picked + old.drop(first).reject { |name| affected[:dropped].include?(name) }).uniq)
     end
     filter_hbo!(nodes, groups)
-    validate_references(nodes, groups)
-    updated = template[:data].merge("proxies" => nodes, "proxy-groups" => groups)
+    updated = selectable_config(template[:data].merge("proxies" => nodes, "proxy-groups" => groups))
     yaml = YAML.dump(updated)
     unless YAML.safe_load(yaml, permitted_classes: [Symbol], aliases: true) == updated
       raise ArgumentError, "生成结果未通过 YAML 校验"
     end
     filename = pending[:template] == DEFAULT_TEMPLATE ? "通用分流" : File.basename(pending[:template], File.extname(pending[:template]))
     { filename: "#{filename}-订阅更新.yaml", yaml: yaml }
+  end
+
+  # Keep rule targets stable. Only the inner group performs latency tests.
+  def selectable_config(config)
+    nodes = config.fetch("proxies")
+    groups = config.fetch("proxy-groups")
+    reserved = (nodes + groups).map { |entry| entry.fetch("name") }
+    selectors = groups.map { |group| group["name"] if group["type"] == "select" }.compact
+    expanded = groups.flat_map do |group|
+      name = group.fetch("name")
+      members = group.fetch("proxies", [])
+      next [group] unless group["type"] == "url-test" && members.size > 1
+      next [group] if selectors.any? { |parent| name == "#{parent} · 自动" }
+      auto = "#{name} · 自动"
+      raise ArgumentError, "自动组名称与节点或策略组重名：#{auto}" if reserved.include?(auto)
+      [{"name" => name, "type" => "select", "proxies" => [auto] + members},
+       group.merge("name" => auto)]
+    end
+    validate_references(nodes, expanded)
+    profile = config.fetch("profile", {}).merge("store-selected" => true)
+    config.merge("proxy-groups" => expanded, "profile" => profile)
   end
 
   # Keep a regional shortcut only if every route through it is eligible.
