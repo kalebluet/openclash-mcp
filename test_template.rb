@@ -31,3 +31,20 @@ abort "DNS order" unless groups["DNS-Proxy"]["proxies"] == %w[主代理 故障�
   abort name unless group["type"] == "fallback" && group["interval"] == 300 && group["lazy"] == false
 end
 puts "OK #{rules.size} rules"
+
+hbo = groups.fetch("HBO").fetch("proxies")
+abort "HBO regions" unless (hbo & %w[JP KR 自动选择]).empty? && hbo.include?("US")
+preview = importer.prepare("template" => "@default", "source_yaml" => YAML.dump("proxies" => nodes))
+begin
+  importer.export("ticket" => preview[:ticket], "assignments" => {"HBO" => ["JP"]})
+  abort "HBO manual override"
+rescue ArgumentError => e
+  raise unless e.message.include?("HBO")
+end
+mixed = [{"name"=>"HBO","proxies"=>%w[HKnet US JP KR]}, {"name"=>"HKnet","proxies"=>%w[US JP]}]
+importer.filter_hbo!(nodes, mixed)
+abort "HBO nested" unless mixed.first["proxies"] == ["US"]
+mixed.first["proxies"] = %w[JP KR]
+importer.filter_hbo!(nodes, mixed)
+abort "HBO empty" unless mixed.first["proxies"] == ["REJECT"]
+puts "OK HBO"

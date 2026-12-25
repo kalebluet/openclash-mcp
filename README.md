@@ -2,6 +2,10 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.3.1 更新
+
+HBO 按节点名称排除日本和韩国，并检查地区组的间接引用。没有其他节点时仅保留 REJECT。请核对名称与实际出口是否一致。
+
 ## 0.3.0 更新
 
 - Google Play 补充 gvt1.com 及子域名，继续跟随主代理。Google AI 保留 AInet 优先级。

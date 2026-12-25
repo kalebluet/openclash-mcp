@@ -53,11 +53,12 @@ class SubscriptionImport
       name = group.fetch("name")
       slot = missing.find { |member| member.start_with?("@订阅:") }
       candidates = slot ? suggest(names, slot.split(":", 2).last) : []
-      if slot && candidates.empty? && !%w[AInet SGnet].include?(name) && group_names.include?("自动选择")
+      candidates = ["REJECT"] if name == "HBO" && candidates.empty?
+      if slot && candidates.empty? && !%w[AInet SGnet HBO].include?(name) && group_names.include?("自动选择")
         candidates = name == "自动选择" ? names : ["自动选择"]
       end
       { name: name, missing: slot ? [] : missing, dropped: missing, candidates: candidates, retained: members - missing,
-        allow_auto: slot && name != "自动选择" && group_names.include?("自动选择") }
+        allow_auto: slot && !%w[自动选择 HBO].include?(name) && group_names.include?("自动选择") }
     end.compact
     ticket = SecureRandom.hex(24)
     @pending = { ticket: ticket, template: template, revision: Digest::SHA256.hexdigest(source[:raw]),
@@ -82,6 +83,11 @@ class SubscriptionImport
       next group unless affected
       picked = replacement.fetch(group["name"], affected[:candidates])
       allowed = affected[:allow_auto] ? names + ["自动选择"] : names
+      if group["name"] == "HBO"
+        allowed = suggest(names, "HBO")
+        allowed = ["REJECT"] if allowed.empty?
+        raise ArgumentError, "HBO 不能选择日本、韩国或自动选择组" if picked.is_a?(Array) && !(picked - allowed).empty?
+      end
       unless picked.is_a?(Array) && !picked.empty? && (picked - allowed).empty?
         raise ArgumentError, "请为「#{group['name']}」选择至少一个新节点"
       end
@@ -89,6 +95,7 @@ class SubscriptionImport
       first = old.index(affected[:dropped].first)
       group.merge("proxies" => (old.take(first) + picked + old.drop(first).reject { |name| affected[:dropped].include?(name) }).uniq)
     end
+    filter_hbo!(nodes, groups)
     validate_references(nodes, groups)
     updated = template[:data].merge("proxies" => nodes, "proxy-groups" => groups)
     yaml = YAML.dump(updated)
@@ -97,6 +104,23 @@ class SubscriptionImport
     end
     filename = pending[:template] == DEFAULT_TEMPLATE ? "通用分流" : File.basename(pending[:template], File.extname(pending[:template]))
     { filename: "#{filename}-订阅更新.yaml", yaml: yaml }
+  end
+
+  # Keep a regional shortcut only if every route through it is eligible.
+  def filter_hbo!(nodes, groups)
+    by_name = groups.to_h { |g| [g.fetch("name"), g] }
+    hbo = by_name["HBO"]
+    return unless hbo
+    eligible = suggest(nodes.map { |n| n.fetch("name") }, "HBO")
+    safe = lambda do |name, path|
+      return true if eligible.include?(name)
+      group = by_name[name]
+      return false if !group || path.include?(name) || name == "自动选择" || group["use"] || group["include-all"] || group["include-all-proxies"]
+      members = group.fetch("proxies", [])
+      !members.empty? && members.all? { |member| safe.call(member, path + [name]) }
+    end
+    hbo["proxies"] = hbo.fetch("proxies").select { |name| safe.call(name, ["HBO"]) }
+    hbo["proxies"] = ["REJECT"] if hbo["proxies"].empty?
   end
 
   private
@@ -110,6 +134,12 @@ class SubscriptionImport
   end
 
   def suggest(names, region)
+    if region == "HBO"
+      return names.reject do |name|
+        REGION_NAMES["JP"].match?(name) || REGION_NAMES["KR"].match?(name) ||
+          /东京|東京|大阪|首尔|首爾|釜山|일본|한국|日本|福冈|福岡|名古屋|Busan|Fukuoka|Nagoya|(?<![a-z])(?:jpn?|kor|kr|tyo|nrt|kix|icn)(?![a-z])/i.match?(name)
+      end
+    end
     return names if region == "ALL"
     return names.reject { |name| REGION_NAMES.values.any? { |pattern| pattern.match?(name) } } if region == "OTHER"
     return names.select { |name| %w[JP KR US].any? { |key| REGION_NAMES.fetch(key).match?(name) } } if region == "JP-KR-US"

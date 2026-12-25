@@ -125,7 +125,7 @@ proxy-groups:
 - name: HBO
   type: select
   proxies:
-  - "@订阅:ALL"
+  - "@订阅:HBO"
   - HKnet
   - SGnet
   - USnet
