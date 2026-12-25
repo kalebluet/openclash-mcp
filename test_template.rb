@@ -8,6 +8,18 @@ end
 preview = importer.prepare("template" => "@default", "source_yaml" => YAML.dump("proxies" => nodes))
 config = YAML.safe_load(importer.export("ticket" => preview[:ticket])[:yaml], aliases: true)
 rules = config.fetch("rules")
+priority = %w[
+  SRC-PORT,41641,DIRECT
+  DST-PORT,41641,DIRECT
+  DOMAIN-SUFFIX,tailscale.com,DIRECT
+  DOMAIN-SUFFIX,tailscale.io,DIRECT
+  IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+]
+abort "Tailscale priority" unless rules.take(priority.size) == priority
+priority.each do |rule|
+  prefix = rule.split(",").take(2).join(",") + ","
+  abort "Duplicate #{prefix}" unless rules.count { |entry| entry.start_with?(prefix) } == 1
+end
 boundary = rules.index("GEOSITE,cn,DIRECT")
 {
   "主代理" => %w[gvt1.com redirector.gvt1.com play.google.com dl.google.com googlevideo.com android.clients.google.com live.com],

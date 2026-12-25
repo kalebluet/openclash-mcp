@@ -3,7 +3,7 @@ require_relative "router_deploy"
 
 class OpenClashMCP
   VERSIONS = %w[2024-11-05 2025-03-26 2025-06-18 2025-11-25].freeze
-  INFO = { name: "openclash-config-manager", version: "0.4.0" }.freeze
+  INFO = { name: "openclash-config-manager", version: "0.4.1" }.freeze
   STRING = { type: "string", minLength: 1 }.freeze
   CONFIRM = { type: "boolean", const: true }.freeze
   MAPPING = { type: "object", additionalProperties: { type: "array", items: STRING } }.freeze

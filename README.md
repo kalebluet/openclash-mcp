@@ -2,6 +2,10 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.4.1 更新
+
+将 Tailscale 直连规则置顶。源端口或目标端口为 41641 的流量、tailscale.com 和 tailscale.io 及其子域名、100.64.0.0/10 网段均优先直连。网段规则使用 no-resolve。端口和网段规则也会匹配其他应用的流量。升级后重启 MCP 并重新生成配置。
+
 ## 0.4.0 更新
 
 多节点测速组默认自动测速。在 OpenClash 面板打开对应策略组，点选节点即可固定线路，选择「组名 · 自动」可恢复测速。配置启用 store-selected，实际保存取决于客户端缓存。单节点组、HBO 日韩过滤和 DNS 故障转移保持原有逻辑。升级后重启 MCP，重新生成并导入 YAML。
