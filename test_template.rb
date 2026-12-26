@@ -75,3 +75,17 @@ abort "single" unless lookup["HKnet"]["proxies"] == ["HK"]
 abort "profile" unless manual.dig("profile","store-selected")
 abort "repeat" unless manual == importer.selectable_config(manual)
 puts "OK manual"
+
+require_relative "router_deploy"
+keys = %w[china_ip_route china_ip6_route]
+[nil, "", "0", "1", "2"].repeated_permutation(2) do |pair|
+  current = keys.zip(pair).to_h.merge("ipv6_enable" => "1")
+  router = RouterDeploy.new(nil)
+  router.define_singleton_method(:inspect_router) { |_host| {installed: true, core: true, settings: current} }
+  plan = router.plan("test", YAML.dump(config))
+  expected = keys.reject { |k| %w[0 2].include?(current[k]) }.map { |k| {key: k, from: current[k], to: "0"} }
+  actual = plan[:settings_changes].select { |entry| keys.include?(entry[:key]) || entry[:key] == "ipv6_enable" }
+  abort "Unexpected bypass change" unless actual == expected
+  abort "Preserve changed settings" unless router.plan("test", YAML.dump(config), "preserve")[:settings_changes].empty?
+end
+puts "OK deployment profiles"

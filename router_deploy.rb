@@ -127,6 +127,13 @@ class RouterDeploy
         raise ArgumentError, "yaml 设置模式需要规则分流的模板；保留路由器现有设置请选 preserve"
       end
       changes["proxy_mode"] = "rule"
+      %w[china_ip_route china_ip6_route].each do |key|
+        next unless [nil, "", "0", "1"].include?(current[key])
+        changes[key] = "0"
+        next if current[key] == "0"
+        family = key == "china_ip_route" ? "IPv4" : "IPv6"
+        notes << "将关闭 #{family} 的大陆 IP 绕过，国内直连由 YAML 规则判断。"
+      end
       if dns["enable"] != false && dns["enhanced-mode"] == "fake-ip"
         existing = current["en_mode"]
         changes["en_mode"] = case existing
@@ -142,8 +149,8 @@ class RouterDeploy
       end
     end
     notes << "路由器已启用自定义分流规则，实际匹配顺序可能与 YAML 不同。" if current["enable_custom_clash_rules"] == "1"
-    if %w[1 2].include?(current["china_ip_route"]) || %w[1 2].include?(current["china_ip6_route"])
-      notes << "路由器启用了区域 IP 绕过或回国模式，部分流量可能在进入内核前已被分流。"
+    if %w[china_ip_route china_ip6_route].any? { |key| %w[1 2].include?(changes.fetch(key, current[key])) }
+      notes << "将保留已启用的区域 IP 绕过或回国模式，部分流量可能在进入内核前已被分流。"
     end
     if current["ipv6_enable"] == "1"
       notes << "当前路由器接管 IPv6，部署后需单独检查 IPv6 分流。"

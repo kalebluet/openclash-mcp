@@ -2,6 +2,12 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.4.2 更新
+
+默认部署（`setup_profile: "yaml"`）关闭 IPv4 和 IPv6 的「绕过中国大陆 IP」，让通用模板决定国内直连。保留绕过海外模式和 IPv6 接管开关。部署前可查看变更，选择 `preserve` 可沿用原有插件设置。
+
+如果 Google Play 可以浏览却一直等待下载，建议先检查大陆 IP 绕过。仅导入 YAML 不会改变这个开关。手动导入用户请在 OpenClash 流量控制中关闭大陆 IP 绕过，保存应用后重新连接 Wi-Fi 测试。详见 [部署与排查说明](MCP使用说明.md)。
+
 ## 0.4.1 更新
 
 将 Tailscale 直连规则置顶。源端口或目标端口为 41641 的流量、tailscale.com 和 tailscale.io 及其子域名、100.64.0.0/10 网段均优先直连。网段规则使用 no-resolve。端口和网段规则也会匹配其他应用的流量。升级后重启 MCP 并重新生成配置。

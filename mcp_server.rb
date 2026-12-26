@@ -3,7 +3,7 @@ require_relative "router_deploy"
 
 class OpenClashMCP
   VERSIONS = %w[2024-11-05 2025-03-26 2025-06-18 2025-11-25].freeze
-  INFO = { name: "openclash-config-manager", version: "0.4.1" }.freeze
+  INFO = { name: "openclash-config-manager", version: "0.4.2" }.freeze
   STRING = { type: "string", minLength: 1 }.freeze
   CONFIRM = { type: "boolean", const: true }.freeze
   MAPPING = { type: "object", additionalProperties: { type: "array", items: STRING } }.freeze
@@ -13,7 +13,7 @@ class OpenClashMCP
                                { url: STRING, yaml_path: STRING }, [], true],
     "generate_yaml" => ["Export a previously previewed subscription to a private local YAML file.",
                         { ticket: STRING, assignments: MAPPING }, %w[ticket], false],
-    "plan_deploy" => ["Inspect the router and plan OpenClash installation or configuration. No router writes.",
+    "plan_deploy" => ["Inspect the router and plan OpenClash installation or configuration. The default yaml profile disables mainland IP bypass for IPv4 and IPv6. Use preserve to retain plugin settings. No router writes.",
                       { host: STRING, yaml_id: STRING, setup_profile: { type: "string", enum: %w[yaml preserve] } }, %w[host yaml_id], true],
     "apply_deploy" => ["Install or activate the planned OpenClash configuration. Ask the user to confirm first.",
                        { plan_id: STRING, confirm: CONFIRM }, %w[plan_id confirm], false],
