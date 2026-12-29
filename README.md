@@ -2,6 +2,10 @@
 
 用于 OpenWrt 和 ImmortalWrt 的本地 MCP 服务。它可以从 Clash / Mihomo HTTPS 订阅生成 YAML，检查软路由，并在用户确认后通过 SSH 部署 OpenClash 配置。这是独立项目，与 OpenClash 官方项目无隶属关系。
 
+## 0.4.4 更新
+
+在置顶 Tailscale 直连规则中补充 `DST-PORT,3478,DIRECT`，让 STUN 探测直连绕过代理出口，无需固定本机端口即可拿到真实公网 IP 并恢复国内节点 NAT 打洞直连。规则总数更新为 703 条。
+
 ## 0.4.3 更新
 
 将 +.tailscale.com 和 +.tailscale.io 加入 Fake-IP 过滤，返回真实 IP，配合现有直连规则。自建 DERP 如使用其他域名需另行添加。此设置不能保证 UDP 打洞成功。

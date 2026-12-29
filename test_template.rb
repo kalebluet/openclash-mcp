@@ -11,6 +11,7 @@ rules = config.fetch("rules")
 priority = %w[
   SRC-PORT,41641,DIRECT
   DST-PORT,41641,DIRECT
+  DST-PORT,3478,DIRECT
   DOMAIN-SUFFIX,tailscale.com,DIRECT
   DOMAIN-SUFFIX,tailscale.io,DIRECT
   IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
