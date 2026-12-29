@@ -72,6 +72,8 @@ dns:
   - "+.meituan.com"
   - "+.meituan.net"
   - www.google.com
+  - "+.tailscale.com"
+  - "+.tailscale.io"
 proxies: []
 proxy-groups:
 - name: AInet

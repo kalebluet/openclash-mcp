@@ -32,6 +32,7 @@ boundary = rules.index("GEOSITE,cn,DIRECT")
   end
 end
 dns = config.fetch("dns")
+abort "Tailscale real IP" unless %w[+.tailscale.com +.tailscale.io].all? { |d| dns.fetch("fake-ip-filter").count(d) == 1 }
 abort "DNS upstream" unless dns["nameserver"] == %w[https://dns.cloudflare.com/dns-query#DNS-Proxy https://dns.google/dns-query#DNS-Proxy] && !dns.key?("fallback")
 %w[+.weixin.qq.com +.tencent.com +.dpfile.com geosite:cn,private].each do |key|
   abort key unless dns["nameserver-policy"].fetch(key) == %w[https://doh.pub/dns-query#DIRECT https://dns.alidns.com/dns-query#DIRECT]
